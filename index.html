@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gameshow Roulette</title>
+<style>
+  body {
+    margin: 0;
+    background: radial-gradient(circle at center, #1b5e20 0%, #0d3311 100%);
+    color: #f5f5f5;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 20px;
+    box-sizing: border-box;
+    gap: 22px;
+  }
+  h1 {
+    color: #ffd54f;
+    text-shadow: 0 2px 6px rgba(0,0,0,0.7);
+    margin: 0;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    font-size: 2rem;
+  }
+  .game-layout {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 30px;
+    width: min(760px, 96vw);
+  }
+  .wheel-box {
+    position: relative;
+    flex: 0 1 440px;
+    width: min(440px, 90vw);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    box-shadow: 0 18px 40px rgba(0,0,0,0.8), inset 0 0 15px rgba(0,0,0,0.8);
+    background: #3e2723;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  canvas {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+  }
+  .side-panel {
+    display: flex;
+    flex: 0 0 240px;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .legend {
+    background: rgba(0, 0, 0, 0.48);
+    border: 2px solid #d4af37;
+    border-radius: 10px;
+    padding: 18px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+  }
+  .legend h2 {
+    margin: 0 0 14px;
+    color: #ffd54f;
+    font-size: 1.1rem;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 12px 0;
+    font-size: 1.05rem;
+    font-weight: 600;
+  }
+  .swatch {
+    width: 22px;
+    height: 22px;
+    flex: 0 0 22px;
+    border: 2px solid rgba(255,255,255,0.8);
+    border-radius: 4px;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.4);
+  }
+  .controls {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+  }
+  @media (max-width: 700px) {
+    body { justify-content: flex-start; }
+    .game-layout {
+      flex-direction: column;
+      gap: 20px;
+    }
+    .wheel-box {
+      flex: none;
+      width: min(440px, 90vw);
+    }
+    .side-panel {
+      width: min(380px, 90vw);
+      flex: none;
+    }
+    .legend { padding: 14px 18px; }
+    .legend-item { margin: 8px 0; }
+  }
+  #spinBtn {
+    width: 100%;
+    background: linear-gradient(180deg, #ffd54f 0%, #ffb300 100%);
+    color: #212121;
+    border: none;
+    border-radius: 8px;
+    padding: 16px;
+    font-size: 1.3rem;
+    font-weight: bold;
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    box-shadow: 0 6px 14px rgba(0,0,0,0.5);
+    transition: transform 0.1s, filter 0.2s;
+  }
+  #spinBtn:hover { filter: brightness(1.08); }
+  #spinBtn:active { transform: scale(0.98); }
+  #spinBtn:disabled {
+    background: #666;
+    color: #aaa;
+    cursor: not-allowed;
+  }
+  #result {
+    width: 100%;
+    min-height: 54px;
+    box-sizing: border-box;
+    text-align: center;
+    font-size: 1.45rem;
+    font-weight: bold;
+    color: #fff;
+    background: rgba(0, 0, 0, 0.55);
+    border: 2px solid #d4af37;
+    border-radius: 8px;
+    padding: 10px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+  }
+</style>
+</head>
+<body>
+  <h1>Gameshow Roulette</h1>
+  <main class="game-layout">
+    <div class="wheel-box">
+      <canvas id="wheel" width="440" height="440"></canvas>
+    </div>
+    <aside class="side-panel">
+      <section class="legend" aria-label="Payout legend">
+        <h2> Payouts </h2>
+        <div class="legend-item"><span class="swatch" style="background:#00baff"></span><span>Blue — 4x</span></div>
+        <div class="legend-item"><span class="swatch" style="background:#141414"></span><span>Black — 1.8x</span></div>
+        <div class="legend-item"><span class="swatch" style="background:#FF0000"></span><span>Red — 2.5x</span></div>
+      </section>
+      <div class="controls">
+        <button id="spinBtn">Spin Wheel</button>
+        <div id="result">Ready to spin</div>
+      </div>
+    </aside>
+  </main>
+<script>
+  const canvas = document.getElementById('wheel');
+  const ctx = canvas.getContext('2d');
+  const spinBtn = document.getElementById('spinBtn');
+  const resultDiv = document.getElementById('result');
+  const cx = canvas.width / 2;
+  const cy = canvas.height / 2;
+
+  // 6 pockets: 1 Green (4x), 3 Black (1.8x), 2 Red (2.5x)
+  const pockets = [
+    { label: 'BLUE 4x', resultText: 'BLUE — 4x Payout!', color: '#00baff' },
+    { label: 'BLACK 1.8x', resultText: 'BLACK — 1.8x Payout!', color: '#141414' },
+    { label: 'RED 2.5x', resultText: 'RED — 2.5x Payout!', color: '#FF0000' },
+    { label: 'BLACK 1.8x', resultText: 'BLACK — 1.8x Payout!', color: '#141414' },
+    { label: 'RED 2.5x', resultText: 'RED — 2.5x Payout!', color: '#FF0000' },
+    { label: 'BLACK 1.8x', resultText: 'BLACK — 1.8x Payout!', color: '#141414' }
+  ];
+
+  let wheelAngle = 0;
+  let ballAngle = -Math.PI / 2;
+  let ballRadius = 183;
+  let isSpinning = false;
+
+  function drawWheel() {
+    const count = pockets.length;
+    const arc = (2 * Math.PI) / count;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    const woodGrad = ctx.createRadialGradient(cx, cy, 155, cx, cy, 220);
+    woodGrad.addColorStop(0, '#4e342e');
+    woodGrad.addColorStop(0.7, '#3e2723');
+    woodGrad.addColorStop(1, '#261410');
+    ctx.beginPath();
+    ctx.arc(cx, cy, 218, 0, 2 * Math.PI);
+    ctx.fillStyle = woodGrad;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, 197, 0, 2 * Math.PI);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#d4af37';
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, 183, 0, 2 * Math.PI);
+    ctx.lineWidth = 19;
+    ctx.strokeStyle = '#2b1b17';
+    ctx.stroke();
+
+    const outerR = 172;
+    const innerR = 75;
+    for (let i = 0; i < count; i++) {
+      const startAngle = wheelAngle + i * arc;
+      const endAngle = startAngle + arc;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, outerR, startAngle, endAngle);
+      ctx.closePath();
+      ctx.fillStyle = pockets[i].color;
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#d4af37';
+      ctx.stroke();
+
+    }
+
+    const coneGrad = ctx.createRadialGradient(cx, cy, 10, cx, cy, innerR);
+    coneGrad.addColorStop(0, '#5d4037');
+    coneGrad.addColorStop(1, '#261410');
+    ctx.beginPath();
+    ctx.arc(cx, cy, innerR, 0, 2 * Math.PI);
+    ctx.fillStyle = coneGrad;
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#d4af37';
+    ctx.stroke();
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(wheelAngle);
+    ctx.strokeStyle = '#ffd54f';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(-28, 0); ctx.lineTo(28, 0);
+    ctx.moveTo(0, -28); ctx.lineTo(0, 28);
+    ctx.stroke();
+
+    const hubGrad = ctx.createRadialGradient(-4, -4, 2, 0, 0, 19);
+    hubGrad.addColorStop(0, '#fff59d');
+    hubGrad.addColorStop(0.5, '#fbc02d');
+    hubGrad.addColorStop(1, '#b8860b');
+    ctx.beginPath();
+    ctx.arc(0, 0, 17, 0, 2 * Math.PI);
+    ctx.fillStyle = hubGrad;
+    ctx.fill();
+    ctx.restore();
+
+    const bx = cx + Math.cos(ballAngle) * ballRadius;
+    const by = cy + Math.sin(ballAngle) * ballRadius;
+    ctx.beginPath();
+    ctx.arc(bx, by, 8, 0, 2 * Math.PI);
+    const ballGrad = ctx.createRadialGradient(bx - 2, by - 2, 1, bx, by, 8);
+    ballGrad.addColorStop(0, '#ffffff');
+    ballGrad.addColorStop(0.7, '#e0e0e0');
+    ballGrad.addColorStop(1, '#9e9e9e');
+    ctx.fillStyle = ballGrad;
+    ctx.shadowColor = 'rgba(0,0,0,0.7)';
+    ctx.shadowBlur = 4;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
+  function randomPocketIndex() {
+    const range = 256;
+    const limit = range - (range % pockets.length);
+    const byte = new Uint8Array(1);
+    let value;
+
+    do {
+        crypto.getRandomValues(byte);
+        value = byte[0];
+    } while (value >= limit);
+
+    return value % pockets.length;
+  }
+
+  function spin() {
+    if (isSpinning) return;
+    isSpinning = true;
+    spinBtn.disabled = true;
+    resultDiv.style.background = 'rgba(0, 0, 0, 0.55)';
+    resultDiv.textContent = 'Spinning...';
+
+    const count = pockets.length;
+    const arc = (2 * Math.PI) / count;
+    const winnerIndex = randomPocketIndex();
+    const duration = 4500;
+    const startTime = performance.now();
+    const startWheelAngle = wheelAngle;
+    const totalWheelSpin = (5 + Math.random() * 3) * 2 * Math.PI;
+    const finalWheelAngle = startWheelAngle + totalWheelSpin;
+    const targetPocketCenter = finalWheelAngle + (winnerIndex + 0.5) * arc;
+    const startBallAngle = ballAngle;
+    const fullSpins = Math.ceil((targetPocketCenter - startBallAngle) / (2 * Math.PI)) + 7;
+    const finalBallAngle = targetPocketCenter - fullSpins * 2 * Math.PI;
+
+    function animate(now) {
+      const elapsed = now - startTime;
+      const t = Math.min(elapsed / duration, 1);
+      const wheelEase = 1 - Math.pow(1 - t, 3);
+      const ballEase = 1 - Math.pow(1 - t, 4.2);
+      wheelAngle = startWheelAngle + (finalWheelAngle - startWheelAngle) * wheelEase;
+      ballAngle = startBallAngle - (startBallAngle - finalBallAngle) * ballEase;
+
+      if (t < 0.65) {
+        ballRadius = 183;
+      } else {
+        const dropT = (t - 0.65) / 0.35;
+        const bounce = Math.abs(Math.sin(dropT * Math.PI * 3)) * (1 - dropT) * 14;
+        ballRadius = 183 - (183 - 128) * Math.min(dropT * 1.4, 1) + bounce;
+      }
+
+      drawWheel();
+      if (t < 1) {
+        requestAnimationFrame(animate);
+      } else {
+        isSpinning = false;
+        spinBtn.disabled = false;
+        ballRadius = 128;
+        drawWheel();
+        const landed = pockets[winnerIndex];
+        resultDiv.style.background = landed.color;
+        resultDiv.textContent = landed.resultText;
+      }
+    }
+    requestAnimationFrame(animate);
+  }
+
+  spinBtn.addEventListener('click', spin);
+  drawWheel();
+</script>
+</body>
+</html>
